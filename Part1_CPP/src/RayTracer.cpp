@@ -59,6 +59,25 @@ bool RayTracer::InsideCone(const Light& light, const glm::vec3& point)
     return glm::dot(fromLight, light.direction) > light.cutoff;
 }
 
+static const float OFFSET = 1e-3f;  // moves secondary ray origins off the surface
+static const float GLASS_INDEX = 1.5f;
+static const int MAX_DEPTH = 5;
+
+bool RayTracer::Visible(const Light& light, const glm::vec3& point, const glm::vec3& normal) const
+{
+    glm::vec3 L = DirectionToLight(light, point);
+    Ray shadowRay(point + normal * OFFSET, L);
+    // Spotlights have a position: only objects between the point and the light block it
+    float maxT = light.spot ? glm::length(light.position - shadowRay.origin)
+                            : std::numeric_limits<float>::max();
+    for (const Object* obj : m_Scene.objects)
+    {
+        float t = obj->Intersect(shadowRay);
+        if (t > 0.0f && t < maxT) return false;
+    }
+    return true;
+}
+
 /* I = Ka*IA + sum_i S_i * ( Kd (N.L_i) + Ks (R_i.V)^n ) * l_i      (I_E = 0) */
 glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
 {
@@ -74,6 +93,7 @@ glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
 
         float nl = glm::dot(hit.normal, L);
         if (nl <= 0.0f) continue;  // light is behind the surface
+        if (!Visible(light, hit.point, hit.normal)) continue;  // S_i = 0
 
         glm::vec3 R = glm::normalize(2.0f * nl * hit.normal - L);
         float rv = std::max(glm::dot(R, V), 0.0f);
@@ -88,7 +108,60 @@ glm::vec3 RayTracer::Trace(const Ray& ray, int depth) const
 {
     HitInfo hit = Intersect(ray);
     if (!hit.hit) return glm::vec3(0.0f);  // black background
-    return Shade(hit, ray);
+
+    switch (hit.object->material.type)
+    {
+    case MaterialType::Reflective:
+    {
+        // I_R = (1,1,1), material colors are ignored: use the color of the mirrored ray
+        if (depth >= MAX_DEPTH) return glm::vec3(0.0f);
+        glm::vec3 dir = glm::reflect(ray.direction, hit.normal);
+        return Trace(Ray(hit.point + hit.normal * OFFSET, dir), depth + 1);
+    }
+    case MaterialType::Transparent:
+        // Transparency is defined for spheres only; a transparent plane is shaded as a normal object
+        if (hit.object->IsSphere())
+        {
+            if (depth >= MAX_DEPTH) return glm::vec3(0.0f);
+            return TraceRefraction(ray, hit, depth);
+        }
+        return Shade(hit, ray);
+    default:
+        return Shade(hit, ray);
+    }
+}
+
+glm::vec3 RayTracer::TraceRefraction(const Ray& ray, const HitInfo& hit, int depth) const
+{
+    const Sphere* sphere = static_cast<const Sphere*>(hit.object);
+
+    // Entering the glass (air -> glass): eta = 1 / 1.5. hit.normal faces the ray.
+    // If the ray starts inside the sphere, it is leaving it (glass -> air).
+    float eta = hit.inside ? GLASS_INDEX : 1.0f / GLASS_INDEX;
+    glm::vec3 dir = glm::refract(ray.direction, hit.normal, eta);
+    if (glm::dot(dir, dir) < 1e-12f)  // total internal reflection
+        return Trace(Ray(hit.point + hit.normal * OFFSET, glm::reflect(ray.direction, hit.normal)), depth + 1);
+    if (hit.inside)
+        return Trace(Ray(hit.point - hit.normal * OFFSET, dir), depth + 1);
+
+    // Follow the refracted ray inside the sphere until it gets out (take the far intersection)
+    Ray inner(hit.point - hit.normal * OFFSET, dir);
+    for (int bounce = 0; bounce < 8; ++bounce)
+    {
+        float t = sphere->IntersectFar(inner);
+        if (t < 0.0f) break;
+        glm::vec3 p = inner.At(t);
+        glm::vec3 inwardN = -sphere->NormalAt(p);  // faces the ray inside the sphere
+        glm::vec3 out = glm::refract(inner.direction, inwardN, GLASS_INDEX);  // glass -> air
+        if (glm::dot(out, out) > 1e-12f)
+        {
+            // The recursion counter is raised only once the ray has left the sphere
+            return Trace(Ray(p - inwardN * OFFSET, out), depth + 1);
+        }
+        // Total internal reflection: keep bouncing inside
+        inner = Ray(p + inwardN * OFFSET, glm::reflect(inner.direction, inwardN));
+    }
+    return glm::vec3(0.0f);
 }
 
 void RayTracer::Render(int width, int height, std::vector<uint8_t>& rgb) const

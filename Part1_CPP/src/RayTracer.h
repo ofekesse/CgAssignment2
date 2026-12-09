@@ -25,6 +25,12 @@ private:
     /* Phong illumination of an opaque surface point */
     glm::vec3 Shade(const HitInfo& hit, const Ray& ray) const;
 
+    /* Shadow term S_i: false when an object lies between the point and the light */
+    bool Visible(const Light& light, const glm::vec3& point, const glm::vec3& normal) const;
+
+    /* Color of a ray refracted into a transparent sphere, through it and out the other side */
+    glm::vec3 TraceRefraction(const Ray& ray, const HitInfo& hit, int depth) const;
+
     /* Unit vector from a surface point towards the light */
     static glm::vec3 DirectionToLight(const Light& light, const glm::vec3& point);
 
