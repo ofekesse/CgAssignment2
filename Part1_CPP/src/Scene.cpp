@@ -5,20 +5,67 @@
 #include <iostream>
 #include <sstream>
 
-/* ---------- Geometry (intersections are filled in the next commit) ---------- */
+/* ---------- Geometry ---------- */
 
-float Sphere::Intersect(const Ray&) const { return -1.0f; }
-float Sphere::IntersectFar(const Ray&) const { return -1.0f; }
+namespace { const float EPS = 1e-4f; }
+
+float Sphere::Intersect(const Ray& ray) const
+{
+    // |o + t d - c|^2 = r^2  with |d| = 1  ->  t^2 + 2 (oc.d) t + (|oc|^2 - r^2) = 0
+    glm::vec3 oc = ray.origin - center;
+    float b = glm::dot(oc, ray.direction);
+    float c = glm::dot(oc, oc) - radius * radius;
+    float disc = b * b - c;
+    if (disc < 0.0f) return -1.0f;
+    float s = std::sqrt(disc);
+    float t0 = -b - s;
+    float t1 = -b + s;
+    if (t0 > EPS) return t0;
+    if (t1 > EPS) return t1;
+    return -1.0f;
+}
+
+float Sphere::IntersectFar(const Ray& ray) const
+{
+    glm::vec3 oc = ray.origin - center;
+    float b = glm::dot(oc, ray.direction);
+    float c = glm::dot(oc, oc) - radius * radius;
+    float disc = b * b - c;
+    if (disc < 0.0f) return -1.0f;
+    float t1 = -b + std::sqrt(disc);
+    return t1 > EPS ? t1 : -1.0f;
+}
 
 Plane::Plane(const glm::vec3& abc, float dd)
 {
+    // Normalize (a, b, c) and scale d by the same factor so the plane stays the same
     float len = glm::length(abc);
     n = abc / len;
     d = dd / len;
 }
 
-float Plane::Intersect(const Ray&) const { return -1.0f; }
-glm::vec3 Plane::ColorAt(const glm::vec3&) const { return material.diffuse; }
+float Plane::Intersect(const Ray& ray) const
+{
+    float denom = glm::dot(n, ray.direction);
+    if (std::fabs(denom) < 1e-8f) return -1.0f;  // parallel
+    float t = -(glm::dot(n, ray.origin) + d) / denom;
+    return t > EPS ? t : -1.0f;
+}
+
+/* Checkerboard pattern from the assignment (scale 0.5, over the x and y coordinates) */
+glm::vec3 Plane::ColorAt(const glm::vec3& p) const
+{
+    const float scale = 0.5f;
+    float checker = 0.0f;
+    if (p.x < 0.0f) checker += std::floor((0.5f - p.x) / scale);
+    else            checker += std::floor(p.x / scale);
+    if (p.y < 0.0f) checker += std::floor((0.5f - p.y) / scale);
+    else            checker += std::floor(p.y / scale);
+    checker = (checker * 0.5f) - float(int(checker * 0.5f));
+    checker *= 2.0f;
+    if (checker > 0.5f) return 0.5f * material.diffuse;  // dark square: diffuse * 0.5
+    return material.diffuse;
+}
 
 /* ---------- Scene ---------- */
 
