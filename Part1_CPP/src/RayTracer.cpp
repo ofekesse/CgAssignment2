@@ -1,6 +1,7 @@
 #include <RayTracer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 Ray RayTracer::PrimaryRay(int px, int py, int width, int height) const
@@ -44,11 +45,50 @@ HitInfo RayTracer::Intersect(const Ray& ray) const
     return best;
 }
 
+glm::vec3 RayTracer::DirectionToLight(const Light& light, const glm::vec3& point)
+{
+    if (light.spot) return glm::normalize(light.position - point);
+    return -light.direction;  // directional light: direction points from the light into the scene
+}
+
+bool RayTracer::InsideCone(const Light& light, const glm::vec3& point)
+{
+    if (!light.spot) return true;
+    // Angle between the spotlight axis and the vector from the light to the point
+    glm::vec3 fromLight = glm::normalize(point - light.position);
+    return glm::dot(fromLight, light.direction) > light.cutoff;
+}
+
+/* I = Ka*IA + sum_i S_i * ( Kd (N.L_i) + Ks (R_i.V)^n ) * l_i      (I_E = 0) */
+glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
+{
+    const Material& m = hit.object->material;
+    glm::vec3 color = m.ambient * m_Scene.ambient;
+    glm::vec3 kd = hit.object->ColorAt(hit.point);
+    glm::vec3 V = -ray.direction;
+
+    for (const Light& light : m_Scene.lights)
+    {
+        if (!InsideCone(light, hit.point)) continue;
+        glm::vec3 L = DirectionToLight(light, hit.point);
+
+        float nl = glm::dot(hit.normal, L);
+        if (nl <= 0.0f) continue;  // light is behind the surface
+
+        glm::vec3 R = glm::normalize(2.0f * nl * hit.normal - L);
+        float rv = std::max(glm::dot(R, V), 0.0f);
+        glm::vec3 diffuse = kd * nl;
+        glm::vec3 specular = m.specular * std::pow(rv, m.shininess);
+        color += (diffuse + specular) * light.intensity;
+    }
+    return color;
+}
+
 glm::vec3 RayTracer::Trace(const Ray& ray, int depth) const
 {
     HitInfo hit = Intersect(ray);
     if (!hit.hit) return glm::vec3(0.0f);  // black background
-    return hit.object->ColorAt(hit.point);  // flat color for now
+    return Shade(hit, ray);
 }
 
 void RayTracer::Render(int width, int height, std::vector<uint8_t>& rgb) const

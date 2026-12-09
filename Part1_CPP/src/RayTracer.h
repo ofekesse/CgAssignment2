@@ -22,5 +22,14 @@ private:
     /* Ray through the center of pixel (px, py) */
     Ray PrimaryRay(int px, int py, int width, int height) const;
 
+    /* Phong illumination of an opaque surface point */
+    glm::vec3 Shade(const HitInfo& hit, const Ray& ray) const;
+
+    /* Unit vector from a surface point towards the light */
+    static glm::vec3 DirectionToLight(const Light& light, const glm::vec3& point);
+
+    /* Is the point inside the spotlight cone? (always true for directional lights) */
+    static bool InsideCone(const Light& light, const glm::vec3& point);
+
     const Scene& m_Scene;
 };
