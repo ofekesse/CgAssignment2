@@ -1,0 +1,13 @@
+# OS & IDE
+.vscode/
+.DS_Store
+
+# C++ build outputs (Part 1)
+Part1_CPP/bin/*
+!Part1_CPP/bin/.keep
+*.o
+*.exe
+
+# WebGL / Node (Part 2)
+Part2_WebGL/node_modules/
+
