@@ -1,7 +1,7 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
+#include <stb/stb_image_write.h>
 
 #include <Debugger.h>
 #include <VertexBuffer.h>
@@ -10,152 +10,142 @@
 #include <VertexArray.h>
 #include <Shader.h>
 #include <Texture.h>
-#include <Camera.h>
+
+#include <RayTracer.h>
+#include <Scene.h>
 
 #include <iostream>
+#include <string>
+#include <vector>
 
-/* Window size */
-const unsigned int width = 800;
-const unsigned int height = 800;
-// const float FOVdegree = 45.0f;  // Field Of View Angle
-// Named nearPlane/farPlane because <windows.h> defines "near" and "far" as macros
-const float nearPlane = 0.1f;
-const float farPlane = 100.0f;
-
-/* Shape vertices coordinates with positions, colors, and corrected texCoords */
-float vertices[] = {
-    // positions            // colors            // texCoords
-    -0.5f, -0.5f,  0.5f,    1.0f, 0.0f, 0.0f,    0.0f, 0.0f,  // Bottom-left
-     0.5f, -0.5f,  0.5f,    0.0f, 1.0f, 0.0f,    1.0f, 0.0f,  // Bottom-right
-     0.5f,  0.5f,  0.5f,    0.0f, 0.0f, 1.0f,    1.0f, 1.0f,  // Top-right
-    -0.5f,  0.5f,  0.5f,    1.0f, 1.0f, 0.0f,    0.0f, 1.0f,  // Top-left
+/* Full screen quad that shows the rendered image */
+static float quadVertices[] = {
+    // positions          // colors            // texCoords
+    -1.0f, -1.0f, 0.0f,   1.0f, 1.0f, 1.0f,    0.0f, 0.0f,
+     1.0f, -1.0f, 0.0f,   1.0f, 1.0f, 1.0f,    1.0f, 0.0f,
+     1.0f,  1.0f, 0.0f,   1.0f, 1.0f, 1.0f,    1.0f, 1.0f,
+    -1.0f,  1.0f, 0.0f,   1.0f, 1.0f, 1.0f,    0.0f, 1.0f,
 };
+static unsigned int quadIndices[] = { 0, 1, 2, 2, 3, 0 };
 
-/* Indices for vertices order */
-unsigned int indices[] = {
-    0, 1, 2, 
-    2, 3, 0
-};
-
-int main(int argc, char* argv[])
+static std::string BaseName(const std::string& path)
 {
-    GLFWwindow* window;
+    size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    size_t dot = name.find_last_of('.');
+    return dot == std::string::npos ? name : name.substr(0, dot);
+}
 
-    /* Initialize the library */
-    if (!glfwInit())
-    {
-        return -1;
-    }
-    
-    /* Set OpenGL to Version 3.3.0 */
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-
-    /* Create a windowed mode window and its OpenGL context */
-    window = glfwCreateWindow(width, height, "OpenGL", NULL, NULL);
+/* Shows a PNG file in an OpenGL window until it is closed */
+static void ShowImage(const std::string& pngPath, int width, int height, const std::string& title)
+{
+    GLFWwindow* window = glfwCreateWindow(width, height, title.c_str(), NULL, NULL);
     if (!window)
     {
-        glfwTerminate();
-        return -1;
+        std::cerr << "Warning: could not create a window, skipping display" << std::endl;
+        return;
     }
-
-    /* Make the window's context current */
     glfwMakeContextCurrent(window);
-
-    /* Load GLAD so it configures OpenGL */
     if (!gladLoadGL())
     {
-        std::cout << "Error: failed to load OpenGL functions with GLAD" << std::endl;
-        glfwTerminate();
-        return -1;
+        std::cerr << "Warning: failed to load OpenGL functions with GLAD" << std::endl;
+        glfwDestroyWindow(window);
+        return;
     }
-
-    /* Control frame rate */
     glfwSwapInterval(1);
 
-    /* Print OpenGL version after completing initialization */
-    std::cout << "OpenGL Version: " << glGetString(GL_VERSION) << std::endl;
-
-    /* Set scope so that on widow close the destructors will be called automatically */
     {
-        /* Blend to fix images with transperancy */
         GLCall(glEnable(GL_BLEND));
         GLCall(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
-        /* Generate VAO, VBO, EBO and bind them */
         VertexArray va;
-        VertexBuffer vb(vertices, sizeof(vertices));
-        IndexBuffer ib(indices, sizeof(indices));
-
+        VertexBuffer vb(quadVertices, sizeof(quadVertices));
+        IndexBuffer ib(quadIndices, sizeof(quadIndices));
         VertexBufferLayout layout;
-        layout.Push<float>(3);  // positions
-        layout.Push<float>(3);  // colors
-        layout.Push<float>(2);  // texCoords
+        layout.Push<float>(3);
+        layout.Push<float>(3);
+        layout.Push<float>(2);
         va.AddBuffer(vb, layout);
 
-        /* Create texture */
-        Texture texture("res/textures/white.png");
+        Texture texture(pngPath);
         texture.Bind();
-         
-        /* Create shaders */
         Shader shader("res/shaders/basic.shader");
         shader.Bind();
+        glm::vec4 white(1.0f);
+        glm::mat4 identity(1.0f);
+        shader.SetUniform4f("u_Color", white);
+        shader.SetUniformMat4f("u_MVP", identity);
+        shader.SetUniform1i("u_Texture", 0);
 
-        /* Unbind all to prevent accidentally modifying them */
-        va.Unbind();
-        vb.Unbind();
-        ib.Unbind();
-        shader.Unbind();
-
-        /* Enables the Depth Buffer */
-    	GLCall(glEnable(GL_DEPTH_TEST));
-
-        /* Create camera */
-        Camera camera(width, height);
-        camera.SetOrthographic(nearPlane, farPlane);
-        camera.EnableInputs(window);
-
-        /* Loop until the user closes the window */
         while (!glfwWindowShouldClose(window))
         {
-            /* Set black background color */
             GLCall(glClearColor(0.0f, 0.0f, 0.0f, 1.0f));
-
-            /* Render here */
-            GLCall(glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
-
-            /* Initialize uniform color */
-            glm::vec4 color = glm::vec4(1.0, 1.0f, 1.0f, 1.0f);
-
-             /* Initialize the model Translate, Rotate and Scale matrices */
-            glm::mat4 trans = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -1.0f));
-            glm::mat4 rot = glm::rotate(glm::mat4(1.0f), 0.0f, glm::vec3(1.0f));
-            glm::mat4 scl = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f));
-
-            /* Initialize the MVP matrices */ 
-            glm::mat4 model = trans * rot * scl;
-            glm::mat4 view = camera.GetViewMatrix();
-            glm::mat4 proj = camera.GetProjectionMatrix();
-            glm::mat4 mvp = proj * view * model;
-
-            /* Update shaders paramters and draw to the screen */
-            shader.Bind();
-            shader.SetUniform4f("u_Color", color);
-            shader.SetUniformMat4f("u_MVP", mvp);
-            shader.SetUniform1i("u_Texture", 0);
+            GLCall(glClear(GL_COLOR_BUFFER_BIT));
             va.Bind();
             ib.Bind();
             GLCall(glDrawElements(GL_TRIANGLES, ib.GetCount(), GL_UNSIGNED_INT, nullptr));
-
-            /* Swap front and back buffers */
             glfwSwapBuffers(window);
-
-            /* Poll for and process events */
             glfwPollEvents();
         }
     }
+    glfwDestroyWindow(window);
+}
 
-    glfwTerminate();
-    return 0;
+int main(int argc, char* argv[])
+{
+    std::vector<std::string> scenes;
+    bool showWindow = true;
+    int width = 800;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string a = argv[i];
+        if (a == "--no-window") showWindow = false;
+        else if (a == "--width" && i + 1 < argc) width = std::stoi(argv[++i]);
+        else scenes.push_back(a);
+    }
+    if (scenes.empty())
+    {
+        std::cout << "Usage: " << argv[0] << " [--no-window] [--width N] scene1.txt [scene2.txt ...]\n"
+                  << "Each scene is rendered to <scene name>.png in the current directory." << std::endl;
+        return 1;
+    }
+
+    bool glReady = false;
+    int status = 0;
+    for (const std::string& path : scenes)
+    {
+        Scene scene;
+        if (!scene.Load(path)) { status = 1; continue; }
+
+        // Image keeps the aspect ratio of the screen defined in the scene file
+        int height = int(width * scene.camera.screenHeight / scene.camera.screenWidth + 0.5f);
+        std::vector<uint8_t> rgb;
+        std::cout << "Rendering " << path << " (" << width << "x" << height << ")..." << std::flush;
+        RayTracer(scene).Render(width, height, rgb);
+
+        std::string out = BaseName(path) + ".png";
+        if (!stbi_write_png(out.c_str(), width, height, 3, rgb.data(), width * 3))
+        {
+            std::cerr << "\nError: failed to write " << out << std::endl;
+            status = 1;
+            continue;
+        }
+        std::cout << " saved " << out << std::endl;
+
+        if (showWindow)
+        {
+            if (!glReady)
+            {
+                if (!glfwInit()) { std::cerr << "Warning: GLFW init failed, no window" << std::endl; showWindow = false; continue; }
+                glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+                glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+                glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+                glReady = true;
+            }
+            ShowImage(out, width, height, path);
+        }
+    }
+    if (glReady) glfwTerminate();
+    return status;
 }
