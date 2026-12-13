@@ -224,10 +224,56 @@ vec3 phong(HitInfo hit) {
     return color;
 }
 
-/* calculates color based on hit data and uv coordinates */
+/* calculates color based on hit data and uv coordinates (only used for non reflective/refractive hits) */
 vec3 calcColor(HitInfo hit) {
     if (hit.t < 0.0) return vec3(0.0);   // black background
     return phong(hit);
+}
+
+const float GLASS_INDEX = 1.5;   // refractive index of the transparent spheres (air = 1)
+const int MAX_STEPS = 12;        // hard loop limit (a glass ball needs 2 iterations: in and out)
+
+/* GLSL has no recursion, so the recursive tracer of Part 1 becomes a loop.
+ * Every iteration follows one ray:
+ *   - opaque hit      -> add its Phong color (weighted by 'weight') and stop
+ *   - reflective hit  -> continue with the mirrored ray
+ *   - refractive hit  -> continue with the refracted ray (entering or leaving the sphere)
+ * 'bounces' counts the recursive steps (max MAX_DEPTH); a refraction only counts once the ray leaves the sphere. */
+vec3 traceScene(vec3 rayOrigin, vec3 rayDir) {
+    vec3 result = vec3(0.0);
+    vec3 weight = vec3(1.0);   // how much of the next color reaches the pixel (reflect/refract use 1, no tint)
+    int bounces = 0;
+
+    for (int step = 0; step < MAX_STEPS; step++) {
+        if (bounces >= MAX_DEPTH) break;            // recursion limit reached -> black
+
+        HitInfo hit = intersectScene(rayOrigin, rayDir);
+        if (hit.t < 0.0) break;                     // background is black
+
+        if (hit.type == TYPE_REFLECTIVE) {
+            rayDir = reflect(rayDir, hit.normal);
+            rayOrigin = hit.hitPoint + hit.normal * EPS * 2.0;
+            bounces++;
+        } else if (hit.type == TYPE_REFRACTIVE) {
+            // entering the glass: air -> glass (1 / 1.5); leaving: glass -> air (1.5)
+            float eta = (hit.inside == 1) ? GLASS_INDEX : 1.0 / GLASS_INDEX;
+            vec3 refracted = refract(rayDir, hit.normal, eta);
+            if (dot(refracted, refracted) < 1e-6) {
+                // total internal reflection: the ray stays inside the sphere
+                rayDir = reflect(rayDir, hit.normal);
+                rayOrigin = hit.hitPoint + hit.normal * EPS * 2.0;
+                bounces++;
+            } else {
+                rayDir = normalize(refracted);
+                rayOrigin = hit.hitPoint - hit.normal * EPS * 2.0;   // continue on the other side of the surface
+                if (hit.inside == 1) bounces++;                      // the ray got out of the sphere
+            }
+        } else {
+            result += weight * calcColor(hit);
+            break;
+        }
+    }
+    return result;
 }
 
 /* scales UV coordinates based on resolution
@@ -245,9 +291,7 @@ void main() {
     // Primary ray: from the camera through the point (uv.x, uv.y) of a screen 1 unit in front of it
     vec3 rayDir = normalize(cam.forward + uv.x * cam.right + uv.y * cam.up);
 
-    HitInfo hitInfo = intersectScene(cam.pos, rayDir);
-
-    vec3 color = calcColor(hitInfo);
+    vec3 color = traceScene(cam.pos, rayDir);
 
     FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
