@@ -11,3 +11,5 @@ Part1_CPP/bin/*
 # WebGL / Node (Part 2)
 Part2_WebGL/node_modules/
 
+# Documentation
+Scene_Parameters_Guide.pdf
