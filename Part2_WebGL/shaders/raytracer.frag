@@ -171,14 +171,30 @@ HitInfo intersectScene(vec3 rayOrigin, vec3 rayDir) {
     return hit;
 }
 
-const vec3 AMBIENT = vec3(0.15);      // global ambient light I_A
-const float SPECULAR = 0.7;            // K_S, same for every surface (as in Part 1)
-
 /* unit vector from the surface point towards the light */
 vec3 directionToLight(Light light, vec3 p) {
     if (light.cutoff > 0.0) return normalize(light.position - p);   // spotlight
     return -light.direction;                                         // directional light
 }
+
+/* shadow term S_i: false if any object lies between the point and the light */
+bool lightVisible(Light light, vec3 p, vec3 normal) {
+    vec3 L = directionToLight(light, p);
+    vec3 so = p + normal * EPS * 2.0;            // start slightly off the surface (no self shadowing)
+    // spotlights have a position: objects behind the light must not block it
+    float maxT = (light.cutoff > 0.0) ? length(light.position - so) : INF;
+    for (int i = 0; i < MAX_SPHERES; i++) {
+        if (i >= uNumSpheres) break;
+        float t = intersectSphere(uSpheres[i], so, L);
+        if (t > 0.0 && t < maxT) return false;
+    }
+    float tp = intersectPlane(uPlane, so, L);
+    if (tp > 0.0 && tp < maxT) return false;
+    return true;
+}
+
+const vec3 AMBIENT = vec3(0.15);      // global ambient light I_A
+const float SPECULAR = 0.7;            // K_S, same for every surface (as in Part 1)
 
 /* is the point inside the spotlight cone? always true for directional lights */
 bool insideCone(Light light, vec3 p) {
@@ -198,6 +214,7 @@ vec3 phong(HitInfo hit) {
         vec3 L = directionToLight(light, hit.hitPoint);
         float nl = dot(hit.normal, L);
         if (nl <= 0.0) continue;                       // light is behind the surface
+        if (!lightVisible(light, hit.hitPoint, hit.normal)) continue;   // S_i = 0
         vec3 R = reflect(-L, hit.normal);
         float rv = max(dot(R, V), 0.0);
         vec3 diffuse = hit.baseColor * nl;
