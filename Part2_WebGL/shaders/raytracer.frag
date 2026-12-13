@@ -171,10 +171,46 @@ HitInfo intersectScene(vec3 rayOrigin, vec3 rayDir) {
     return hit;
 }
 
+const vec3 AMBIENT = vec3(0.15);      // global ambient light I_A
+const float SPECULAR = 0.7;            // K_S, same for every surface (as in Part 1)
+
+/* unit vector from the surface point towards the light */
+vec3 directionToLight(Light light, vec3 p) {
+    if (light.cutoff > 0.0) return normalize(light.position - p);   // spotlight
+    return -light.direction;                                         // directional light
+}
+
+/* is the point inside the spotlight cone? always true for directional lights */
+bool insideCone(Light light, vec3 p) {
+    if (light.cutoff <= 0.0) return true;
+    vec3 fromLight = normalize(p - light.position);
+    return dot(fromLight, light.direction) > light.cutoff;   // compare cosines
+}
+
+/* Phong: I = Ka*IA + sum_i ( Kd (N.L_i) + Ks (R_i.V)^n ) * l_i */
+vec3 phong(HitInfo hit) {
+    vec3 color = hit.baseColor * AMBIENT;
+    vec3 V = -hit.rayDir;
+    for (int i = 0; i < MAX_LIGHTS; i++) {
+        if (i >= uNumLights) break;
+        Light light = uLights[i];
+        if (!insideCone(light, hit.hitPoint)) continue;
+        vec3 L = directionToLight(light, hit.hitPoint);
+        float nl = dot(hit.normal, L);
+        if (nl <= 0.0) continue;                       // light is behind the surface
+        vec3 R = reflect(-L, hit.normal);
+        float rv = max(dot(R, V), 0.0);
+        vec3 diffuse = hit.baseColor * nl;
+        vec3 specular = vec3(SPECULAR * pow(rv, light.shininess));
+        color += (diffuse + specular) * light.color;
+    }
+    return color;
+}
+
 /* calculates color based on hit data and uv coordinates */
 vec3 calcColor(HitInfo hit) {
     if (hit.t < 0.0) return vec3(0.0);   // black background
-    return hit.baseColor;                // flat color for now
+    return phong(hit);
 }
 
 /* scales UV coordinates based on resolution
