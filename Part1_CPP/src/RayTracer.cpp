@@ -6,16 +6,8 @@
 
 Ray RayTracer::PrimaryRay(int px, int py, int width, int height) const
 {
-    const RayCamera& c = m_Scene.camera;
-    // Orthonormal camera basis: "up" is made orthogonal to "forward"
-    glm::vec3 right = glm::normalize(glm::cross(c.forward, c.up));
-    glm::vec3 up = glm::cross(right, c.forward);
-
-    // Pixel center in screen coordinates (screen is centered at eye + distance * forward)
-    float sx = ((px + 0.5f) / width - 0.5f) * c.screenWidth;
-    float sy = (0.5f - (py + 0.5f) / height) * c.screenHeight;
-    glm::vec3 target = c.position + c.screenDistance * c.forward + sx * right + sy * up;
-    return Ray(c.position, target - c.position);
+    const Camera& c = m_Scene.camera;
+    return Ray(c.GetPosition(), c.GetPixelRayDirection(px, py, width, height));
 }
 
 HitInfo RayTracer::Intersect(const Ray& ray) const
@@ -61,7 +53,7 @@ bool RayTracer::InsideCone(const Light& light, const glm::vec3& point)
 
 static const float OFFSET = 1e-3f;  // moves secondary ray origins off the surface
 static const float GLASS_INDEX = 1.5f;
-static const int MAX_DEPTH = 5;
+static const int MAX_DEPTH = 5;  // maximum number of recursive bounces for reflective/refractive rays
 
 bool RayTracer::Visible(const Light& light, const glm::vec3& point, const glm::vec3& normal) const
 {
@@ -78,7 +70,7 @@ bool RayTracer::Visible(const Light& light, const glm::vec3& point, const glm::v
     return true;
 }
 
-/* I = Ka*IA + sum_i S_i * ( Kd (N.L_i) + Ks (R_i.V)^n ) * l_i      (I_E = 0) */
+/* I = Ka*IA + sum_i S_i * ( Kd (N.L_i) + Ks (R_i.V)^n ) * l_i   Phong lighting   (I_E = 0) */
 glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
 {
     const Material& m = hit.object->material;
@@ -88,7 +80,7 @@ glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
 
     for (const Light& light : m_Scene.lights)
     {
-        if (!InsideCone(light, hit.point)) continue;
+        if (!InsideCone(light, hit.point)) continue;  // point is outside the spotlight cone
         glm::vec3 L = DirectionToLight(light, hit.point);
 
         float nl = glm::dot(hit.normal, L);

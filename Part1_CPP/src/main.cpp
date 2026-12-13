@@ -119,7 +119,7 @@ int main(int argc, char* argv[])
         if (!scene.Load(path)) { status = 1; continue; }
 
         // Image keeps the aspect ratio of the screen defined in the scene file
-        int height = int(width * scene.camera.screenHeight / scene.camera.screenWidth + 0.5f);
+        int height = int(width * scene.camera.GetScreenHeight() / scene.camera.GetScreenWidth() + 0.5f);
         std::vector<uint8_t> rgb;
         std::cout << "Rendering " << path << " (" << width << "x" << height << ")..." << std::flush;
         RayTracer(scene).Render(width, height, rgb);

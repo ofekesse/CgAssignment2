@@ -1,10 +1,11 @@
 #pragma once
 
+#include <Camera.h>
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
 
-/* A ray: origin + t * direction (direction is kept normalized) */
+/* A ray: origin + t (how many steps does the ray travel till it hits something) * direction (direction is kept normalized) */
 struct Ray
 {
     glm::vec3 origin;
@@ -88,20 +89,10 @@ struct Light
     glm::vec3 intensity = glm::vec3(1.0f);
 };
 
-struct RayCamera
-{
-    glm::vec3 position = glm::vec3(0.0f, 0.0f, 4.0f);
-    glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
-    glm::vec3 forward = glm::vec3(0.0f, 0.0f, -1.0f);
-    float screenDistance = 4.0f;  // "e" 4th value
-    float screenHeight = 2.0f;    // "u" 4th value
-    float screenWidth = 2.0f;     // "f" 4th value
-};
-
 class Scene
 {
 public:
-    RayCamera camera;
+    Camera camera{800, 800};  // window size is irrelevant for ray tracing
     glm::vec3 ambient = glm::vec3(0.0f);
     std::vector<Object*> objects;
     std::vector<Light> lights;

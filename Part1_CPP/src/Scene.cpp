@@ -88,6 +88,10 @@ bool Scene::Load(const std::string& path)
     std::vector<glm::vec3> intensities;
     std::vector<glm::vec4> colors;
 
+    // Camera parameters (the 4th values of e/u/f are the screen distance, height and width)
+    glm::vec3 eye(0.0f, 0.0f, 4.0f), up(0.0f, 1.0f, 0.0f), forward(0.0f, 0.0f, -1.0f);
+    float distance = 4.0f, screenHeight = 2.0f, screenWidth = 2.0f;
+
     std::string line;
     int lineNo = 0;
     while (std::getline(file, line))
@@ -107,18 +111,18 @@ bool Scene::Load(const std::string& path)
 
         if (tag == "e")
         {
-            camera.position = v;
-            camera.screenDistance = w;
+            eye = v;
+            distance = w;
         }
         else if (tag == "u")
         {
-            camera.up = v;
-            camera.screenHeight = w;
+            up = v;
+            screenHeight = w;
         }
         else if (tag == "f")
         {
-            camera.forward = v;
-            camera.screenWidth = w;
+            forward = v;
+            screenWidth = w;
         }
         else if (tag == "a")
         {
@@ -192,7 +196,6 @@ bool Scene::Load(const std::string& path)
         if (k < intensities.size()) lights[k].intensity = intensities[k];
     }
 
-    camera.forward = glm::normalize(camera.forward);
-    camera.up = glm::normalize(camera.up);
+    camera.SetRayTracingView(eye, forward, up, distance, screenWidth, screenHeight);
     return true;
 }
