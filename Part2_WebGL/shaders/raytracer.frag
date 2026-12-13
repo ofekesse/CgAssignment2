@@ -89,18 +89,92 @@ vec3 checkerboardColor(vec3 rgbColor, vec3 hitPoint) {
     return rgbColor;
 }
 
-// replace void to your hit data type
-/* intersects scene. gets ray origin and direction, returns hit data*/
-/*should be hit data type*/ int intersectScene(vec3 rayOrigin, vec3 rayDir) {
-    return 0;
+const float EPS = 1e-3;   // moves secondary rays off the surface they start from
+const float INF = 1e30;
 
+/* ---------- Ray / primitive intersections ---------- */
+
+/* nearest t > EPS where the ray (unit direction) hits the sphere, or -1.0 */
+float intersectSphere(Sphere s, vec3 ro, vec3 rd) {
+    // |ro + t rd - c|^2 = r^2  with |rd| = 1  ->  t^2 + 2 (oc.rd) t + (|oc|^2 - r^2) = 0
+    vec3 oc = ro - s.center;
+    float b = dot(oc, rd);
+    float c = dot(oc, oc) - s.radius * s.radius;
+    float disc = b * b - c;
+    if (disc < 0.0) return -1.0;
+    float sq = sqrt(disc);
+    float t0 = -b - sq;
+    if (t0 > EPS) return t0;
+    float t1 = -b + sq;       // ray starts inside the sphere
+    if (t1 > EPS) return t1;
+    return -1.0;
 }
 
-// replace int to your hit data type
-/* calculates color based on hit data and uv coordinates */
-vec3 calcColor(/*hit data type*/ int hitInfo) {
+/* t > EPS where the ray hits the infinite plane, or -1.0 */
+float intersectPlane(Plane p, vec3 ro, vec3 rd) {
+    float denom = dot(p.normal, rd);
+    if (abs(denom) < 1e-6) return -1.0;   // parallel to the plane
+    float t = dot(p.point - ro, p.normal) / denom;
+    return t > EPS ? t : -1.0;
+}
 
-    return vec3(0);
+/* intersects scene. gets ray origin and direction, returns hit data of the closest hit (t < 0.0 means no hit) */
+HitInfo intersectScene(vec3 rayOrigin, vec3 rayDir) {
+    HitInfo hit;
+    hit.rayOrigin = rayOrigin;
+    hit.rayDir = rayDir;
+    hit.t = -1.0;
+    hit.baseColor = vec3(0.0);
+    hit.inside = 0;
+    hit.hitPoint = vec3(0.0);
+    hit.normal = vec3(0.0);
+    hit.type = TYPE_DIFFUSE;
+
+    float bestT = INF;
+    int sphereIdx = -1;
+    bool planeHit = false;
+
+    for (int i = 0; i < MAX_SPHERES; i++) {
+        if (i >= uNumSpheres) break;
+        float t = intersectSphere(uSpheres[i], rayOrigin, rayDir);
+        if (t > 0.0 && t < bestT) {
+            bestT = t;
+            sphereIdx = i;
+        }
+    }
+    float tp = intersectPlane(uPlane, rayOrigin, rayDir);
+    if (tp > 0.0 && tp < bestT) {
+        bestT = tp;
+        sphereIdx = -1;
+        planeHit = true;
+    }
+
+    if (sphereIdx < 0 && !planeHit) return hit;   // background
+
+    hit.t = bestT;
+    hit.hitPoint = rayOrigin + bestT * rayDir;
+    if (planeHit) {
+        hit.normal = uPlane.normal;
+        hit.baseColor = checkerboardColor(uPlane.color, hit.hitPoint);
+        hit.type = TYPE_DIFFUSE;
+    } else {
+        Sphere s = uSpheres[sphereIdx];
+        hit.normal = (hit.hitPoint - s.center) / s.radius;
+        hit.baseColor = s.color;
+        hit.type = s.type;
+    }
+    // The normal always faces the incoming ray; "inside" marks rays that hit a sphere from within
+    if (dot(hit.normal, rayDir) > 0.0) {
+        hit.normal = -hit.normal;
+        hit.inside = planeHit ? 0 : 1;
+    }
+    return hit;
+}
+
+/* calculates color based on hit data and uv coordinates */
+vec3 calcColor(HitInfo hit) {
+    if (hit.t < 0.0) return vec3(0.0);   // black background
+    return hit.baseColor;                // flat color for now
 }
 
 /* scales UV coordinates based on resolution
@@ -108,20 +182,19 @@ vec3 calcColor(/*hit data type*/ int hitInfo) {
  * returns new coordinates where y range [-1, 1] and x scales according to window resolution
  */
 vec2 scaleUV(vec2 uv) {
-
+    vec2 p = uv * 2.0 - 1.0;
+    p.x *= float(uResolution.x) / float(uResolution.y);
+    return p;
 }
 
 void main() {
     vec2 uv = scaleUV(vUV);
+    // Primary ray: from the camera through the point (uv.x, uv.y) of a screen 1 unit in front of it
     vec3 rayDir = normalize(cam.forward + uv.x * cam.right + uv.y * cam.up);
 
-    /* change into your hit data type */ int hitInfo = intersectScene(cam.pos, rayDir);
+    HitInfo hitInfo = intersectScene(cam.pos, rayDir);
 
     vec3 color = calcColor(hitInfo);
 
-    // test
-    // remove when implementing raytracer
-    color = vec3(vUV.x, vUV.y, abs(sin(uTime)));
-    FragColor = vec4(color, 1.0);
+    FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
-
