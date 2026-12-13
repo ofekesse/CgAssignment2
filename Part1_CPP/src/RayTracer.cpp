@@ -29,6 +29,12 @@ HitInfo RayTracer::Intersect(const Ray& ray) const
     best.t = bestT;
     best.point = ray.At(bestT);
     best.normal = best.object->NormalAt(best.point);
+    if (best.object->IsSphere())
+    {
+        // Snap the hit point exactly onto the surface so rays started from it never begin inside the sphere
+        const Sphere* sp = static_cast<const Sphere*>(best.object);
+        best.point = sp->center + best.normal * sp->radius;
+    }
     if (glm::dot(best.normal, ray.direction) > 0.0f)
     {
         best.normal = -best.normal;  // normal always faces the incoming ray
@@ -53,7 +59,7 @@ bool RayTracer::InsideCone(const Light& light, const glm::vec3& point)
 
 static const float OFFSET = 1e-3f;  // moves secondary ray origins off the surface
 static const float GLASS_INDEX = 1.5f;
-static const int MAX_DEPTH = 5;  // maximum number of recursive bounces for reflective/refractive rays
+static const int MAX_DEPTH = 4;  // a ray is traced at most 5 times in total: the primary ray + 4 recursive (reflect/refract) steps
 
 bool RayTracer::Visible(const Light& light, const glm::vec3& point, const glm::vec3& normal) const
 {
@@ -74,8 +80,9 @@ bool RayTracer::Visible(const Light& light, const glm::vec3& point, const glm::v
 glm::vec3 RayTracer::Shade(const HitInfo& hit, const Ray& ray) const
 {
     const Material& m = hit.object->material;
-    glm::vec3 color = m.ambient * m_Scene.ambient;
+    // Planes are a checkerboard: the dark squares darken the ambient term as well as the diffuse one
     glm::vec3 kd = hit.object->ColorAt(hit.point);
+    glm::vec3 color = kd * m_Scene.ambient;
     glm::vec3 V = -ray.direction;
 
     for (const Light& light : m_Scene.lights)

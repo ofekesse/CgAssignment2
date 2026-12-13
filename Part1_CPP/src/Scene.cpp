@@ -9,31 +9,37 @@
 
 namespace { const float EPS = 1e-4f; }
 
+/* Both sphere tests are done in double precision: with the camera far from the sphere,
+   |oc|^2 - r^2 is a tiny difference of huge floats and float loses the surface position (shadow acne) */
+static bool SphereRoots(const Sphere& sp, const Ray& ray, double& t0, double& t1)
+{
+    glm::dvec3 oc = glm::dvec3(ray.origin) - glm::dvec3(sp.center);
+    glm::dvec3 d = glm::dvec3(ray.direction);
+    // |o + t d - c|^2 = r^2  with |d| = 1  ->  t^2 + 2 (oc.d) t + (|oc|^2 - r^2) = 0
+    double b = glm::dot(oc, d);
+    double c = glm::dot(oc, oc) - double(sp.radius) * sp.radius;
+    double disc = b * b - c;
+    if (disc < 0.0) return false;
+    double s = std::sqrt(disc);
+    t0 = -b - s;
+    t1 = -b + s;
+    return true;
+}
+
 float Sphere::Intersect(const Ray& ray) const
 {
-    // |o + t d - c|^2 = r^2  with |d| = 1  ->  t^2 + 2 (oc.d) t + (|oc|^2 - r^2) = 0
-    glm::vec3 oc = ray.origin - center;
-    float b = glm::dot(oc, ray.direction);
-    float c = glm::dot(oc, oc) - radius * radius;
-    float disc = b * b - c;
-    if (disc < 0.0f) return -1.0f;
-    float s = std::sqrt(disc);
-    float t0 = -b - s;
-    float t1 = -b + s;
-    if (t0 > EPS) return t0;
-    if (t1 > EPS) return t1;
+    double t0, t1;
+    if (!SphereRoots(*this, ray, t0, t1)) return -1.0f;
+    if (t0 > EPS) return float(t0);
+    if (t1 > EPS) return float(t1);
     return -1.0f;
 }
 
 float Sphere::IntersectFar(const Ray& ray) const
 {
-    glm::vec3 oc = ray.origin - center;
-    float b = glm::dot(oc, ray.direction);
-    float c = glm::dot(oc, oc) - radius * radius;
-    float disc = b * b - c;
-    if (disc < 0.0f) return -1.0f;
-    float t1 = -b + std::sqrt(disc);
-    return t1 > EPS ? t1 : -1.0f;
+    double t0, t1;
+    if (!SphereRoots(*this, ray, t0, t1)) return -1.0f;
+    return t1 > EPS ? float(t1) : -1.0f;
 }
 
 Plane::Plane(const glm::vec3& abc, float dd)

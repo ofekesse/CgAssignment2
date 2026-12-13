@@ -95,7 +95,7 @@ int main(int argc, char* argv[])
 {
     std::vector<std::string> scenes;
     bool showWindow = true;
-    int width = 800;
+    int width = 1000;  // same size as the reference images
 
     for (int i = 1; i < argc; ++i)
     {
