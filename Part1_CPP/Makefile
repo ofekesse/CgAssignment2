@@ -103,7 +103,8 @@ clean:
 ifeq ($(OS),Windows_NT)
 	-$(if $(CLEAN_FILES_W),cmd /c del /Q $(subst /,\,$(CLEAN_FILES_W)))
 else
-	rm -f ${workspaceFolder}/bin/*.o ${workspaceFolder}/bin/*.d ${workspaceFolder}/bin/main
+	rm -f ${workspaceFolder}/bin/*.o ${workspaceFolder}/bin/*.d ${workspaceFolder}/bin/main ${workspaceFolder}/bin/*.png
+	rm -rf ${workspaceFolder}/bin/res
 endif
 
 # Parallel build (add -jN option to run with N jobs)

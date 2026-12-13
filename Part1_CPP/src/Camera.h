@@ -36,6 +36,12 @@ class Camera
         float m_Right = 1.0f;
         float m_Bottom = -1.0f; 
         float m_Top = 1.0f;
+
+        // Ray tracing screen parameters (in 3D scene units): the screen is a rectangle that is
+        // orthogonal to m_Orientation, aligned with m_Up and centered m_ScreenDistance in front of the camera
+        float m_ScreenDistance = 1.0f;
+        float m_ScreenWidth = 2.0f;
+        float m_ScreenHeight = 2.0f;
     public:
         // Prevent the camera from jumping around when first clicking left click
         double m_OldMouseX = 0.0;
@@ -49,9 +55,21 @@ class Camera
         // Update Projection matrix for Orthographic mode
         void SetOrthographic(float nearPlane, float farPlane);
 
+        // Define the camera and the screen for ray tracing (position, view direction "Vto", "Vup",
+        // distance from the camera to the screen and the screen size in the 3D scene)
+        void SetRayTracingView(const glm::vec3& position, const glm::vec3& forward, const glm::vec3& up,
+                               float screenDistance, float screenWidth, float screenHeight);
+
+        // Direction (normalized) of the ray from the camera through the center of pixel (px, py)
+        // of an image that is imageWidth x imageHeight pixels (py = 0 is the top row)
+        glm::vec3 GetPixelRayDirection(int px, int py, int imageWidth, int imageHeight) const;
+
         // Handle camera inputs
         void EnableInputs(GLFWwindow* window);
 
         inline glm::mat4 GetViewMatrix() const { return m_View; }
         inline glm::mat4 GetProjectionMatrix() const { return m_Projection; }
+        inline glm::vec3 GetPosition() const { return m_Position; }
+        inline float GetScreenWidth() const { return m_ScreenWidth; }
+        inline float GetScreenHeight() const { return m_ScreenHeight; }
 };
