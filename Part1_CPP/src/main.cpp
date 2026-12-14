@@ -11,6 +11,7 @@
 #include <Shader.h>
 #include <Texture.h>
 
+#include <FFTBonus.h>
 #include <RayTracer.h>
 #include <Scene.h>
 
@@ -99,18 +100,33 @@ int main(int argc, char* argv[])
     int samples = 1;               // k x k rays per pixel (1 = a single ray through the pixel center)
     float checkerScale = -1.0f;    // checkerboard square size, < 0 keeps the default (0.5)
 
+    bool fftBonus = false;
+    FFTBonusOptions fftOptions;
+
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
+        if (a == "--fft-bonus") { fftBonus = true; continue; }
+        if (a == "--fft-analysis" && i + 1 < argc) { fftOptions.analysisFactor = std::stoi(argv[++i]); continue; }
+        if (a == "--fft-energy" && i + 1 < argc) { fftOptions.energyFraction = std::stod(argv[++i]); continue; }
+        if (a == "--fft-cutoff" && i + 1 < argc) { fftOptions.cutoff = std::stod(argv[++i]); continue; }
         if (a == "--no-window") showWindow = false;
         else if (a == "--width" && i + 1 < argc) width = std::stoi(argv[++i]);
         else if (a == "--samples" && i + 1 < argc) samples = std::stoi(argv[++i]);
         else if (a == "--checker-scale" && i + 1 < argc) checkerScale = std::stof(argv[++i]);
         else scenes.push_back(a);
     }
+    if (fftBonus)
+    {
+        // The experiment has its own defaults for the image width and the checkerboard size
+        if (width != 1000) fftOptions.width = width;
+        if (checkerScale > 0.0f) fftOptions.checkerScale = checkerScale;
+        return RunFFTBonus(scenes.empty() ? "../scenes/scene_checkerboard.txt" : scenes[0], fftOptions);
+    }
     if (scenes.empty())
     {
         std::cout << "Usage: " << argv[0] << " [--no-window] [--width N] [--samples K] [--checker-scale S] scene1.txt [scene2.txt ...]\n"
+                  << "       " << argv[0] << " --fft-bonus [--width N] [--checker-scale S] [--fft-analysis A] [--fft-energy E] [--fft-cutoff F] [scene.txt]\n"
                   << "Each scene is rendered to <scene name>.png in the current directory." << std::endl;
         return 1;
     }

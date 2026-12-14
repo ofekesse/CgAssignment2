@@ -130,9 +130,9 @@ namespace fft
         for (int v = 0; v < height; ++v)
             for (int u = 0; u < width; ++u)
                 if (!(u == width / 2 && v == height / 2)) ref = std::max(ref, spectrum[size_t(v) * width + u]);
-        // |F| is small (it is divided by the number of pixels): log(1 + k |F|) with k chosen so ref maps to a large value
-        const double k = ref > 0.0 ? 1000.0 / ref : 1.0;
-        const double scale = 1.0 / std::log1p(1000.0);
+        // log(1 + k |F|) with k chosen so that the strongest component maps to log(1 + 1e5): weak harmonics stay visible
+        const double k = ref > 0.0 ? 1e5 / ref : 1.0;
+        const double scale = 1.0 / std::log1p(1e5);
         std::vector<uint8_t> img(size_t(width) * height);
         for (size_t i = 0; i < img.size(); ++i)
         {

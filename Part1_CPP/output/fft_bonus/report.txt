@@ -1,0 +1,22 @@
+=== FFT bonus: sampling and reconstruction ===
+scene ../../scenes/scene_checkerboard.txt, image 256x256, checkerboard square size 0.05
+significant frequency = radius holding 95% of the spectrum energy (DC excluded)
+
+1) rendered with 1 ray/pixel -> fft_1_render_1x1.png
+2) 2D FFT -> fft_2_spectrum_1x1.png
+   max significant frequency seen in the 1 ray/pixel image: 0.493732 cycles/pixel (the image can only hold up to 0.5 per axis)
+   the image holds no frequencies above 0.5 cycles/pixel, so the true maximum is measured on a 8x oversampled render...
+   max significant frequency of the scene: 1.32168 cycles/pixel
+   Nyquist sampling rate: 2 * 1.32168 = 2.64336 samples/pixel  ->  k = 3 (3x3 rays/pixel)
+3) rendered with 3x3 rays/pixel -> fft_3_render_3x3.png
+4) 2D FFT -> fft_4_spectrum_3x3.png
+
+5) comparison (frequencies in cycles/pixel, high frequency = above 0.25)
+   image                      samples/px  f_max   HF energy   RMS error vs reference
+   1x1 rays/pixel                  1     0.494    28.33%     0.0751
+   3x3 rays/pixel                  3     0.336    18.78%     0.0239
+   reference (oversampled)         8     0.314    16.84%     0.0000
+
+   high-frequency energy: 28.33% (1x1) -> 18.78% (3x3), reference 16.84%
+   spurious (aliased) high-frequency energy above the reference: 11.49% -> 1.94% (reduced 5.9x)
+   Files written: fft_1_render_1x1.png, 2_spectrum_1x1.png, 3_render_*.png, 4_spectrum_*.png, reference.png (all with that prefix)
