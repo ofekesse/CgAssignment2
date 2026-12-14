@@ -1,8 +1,10 @@
 # Path to the workspace folder (where the Makefile is located)
 workspaceFolder = .
-# Compile and link with FFTW (Fastest Fourier Transform in the West): true / false
+# Compile and link with FFTW (Fastest Fourier Transform in the West): auto / true / false
+# The FFT bonus (--fft-bonus) needs it. "auto" (default) enables it when libfftw3 can be linked
+# (Linux), otherwise the program still builds and --fft-bonus tells you what to install.
 # Can also be set from the command line, e.g: make ENABLE_FFTW=true
-ENABLE_FFTW ?= false
+ENABLE_FFTW ?= auto
 
 # Detect OS
 ifeq ($(OS),Windows_NT) # Windows
@@ -36,8 +38,26 @@ else
     endif
 endif
 
-# Add FFTW to the link only when enabled ("strip" ignores spaces around the value)
+# "auto" on Linux: try -lfftw3 first, then the runtime library libfftw3.so.3 (when the -dev package,
+# which provides the libfftw3.so link, is not installed)
+ifeq ($(strip $(ENABLE_FFTW)),auto)
+    ifeq ($(UNAME_S),Linux)
+        FFTW_LINK := $(shell echo 'int main(){return 0;}' | g++ -x c++ - -lfftw3 -o /dev/null 2>/dev/null && echo -lfftw3 || \
+                       (echo 'int main(){return 0;}' | g++ -x c++ - -l:libfftw3.so.3 -o /dev/null 2>/dev/null && echo -l:libfftw3.so.3))
+        ifneq ($(strip $(FFTW_LINK)),)
+            ENABLE_FFTW := true
+            FFTW_LDFLAGS := $(FFTW_LINK) -lm
+        endif
+    endif
+    ifeq ($(strip $(ENABLE_FFTW)),auto)
+        ENABLE_FFTW := false
+        $(warning FFTW3 library not found: building WITHOUT the FFT bonus. Install it (Linux: sudo apt install libfftw3-dev) or use make ENABLE_FFTW=true)
+    endif
+endif
+
+# Add FFTW to the compile and link only when enabled ("strip" ignores spaces around the value)
 ifeq ($(strip $(ENABLE_FFTW)),true)
+    CPPFLAGS += -DHAVE_FFTW
     LDFLAGS += $(FFTW_LDFLAGS)
 endif
 

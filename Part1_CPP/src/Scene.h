@@ -71,6 +71,7 @@ public:
 class Plane : public Object
 {
 public:
+    float checkerScale = 0.5f;  // side of one checkerboard square (scaleParameter of the assignment code)
     glm::vec3 n;  // normalized (a, b, c)
     float d;      // plane: n.p + d = 0 (d is scaled by the normalization)
     Plane(const glm::vec3& abc, float dd);
@@ -101,6 +102,9 @@ public:
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
     ~Scene();
+
+    /* Sets the checkerboard square size of every plane (default 0.5) */
+    void SetCheckerScale(float scale);
 
     /* Parses a scene definition file. Returns false (and prints why) on failure */
     bool Load(const std::string& path);

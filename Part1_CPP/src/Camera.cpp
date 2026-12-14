@@ -24,15 +24,20 @@ void Camera::SetRayTracingView(const glm::vec3& position, const glm::vec3& forwa
 
 glm::vec3 Camera::GetPixelRayDirection(int px, int py, int imageWidth, int imageHeight) const
 {
+    return GetRayDirection(px + 0.5f, py + 0.5f, imageWidth, imageHeight);
+}
+
+glm::vec3 Camera::GetRayDirection(float x, float y, int imageWidth, int imageHeight) const
+{
     // Orthonormal camera basis: "up" is made orthogonal to the view direction (Vto)
     glm::vec3 right = glm::normalize(glm::cross(m_Orientation, m_Up));
     glm::vec3 up = glm::cross(right, m_Orientation);
 
-    // Pixel center on the screen, measured from the screen center
-    float sx = ((px + 0.5f) / imageWidth - 0.5f) * m_ScreenWidth;
-    float sy = (0.5f - (py + 0.5f) / imageHeight) * m_ScreenHeight;
+    // Point on the screen, measured from the screen center
+    float sx = (x / imageWidth - 0.5f) * m_ScreenWidth;
+    float sy = (0.5f - y / imageHeight) * m_ScreenHeight;
 
-    // Screen center = position + distance * Vto, the ray goes from the camera through the pixel
+    // Screen center = position + distance * Vto, the ray goes from the camera through the point
     glm::vec3 target = m_Position + m_ScreenDistance * m_Orientation + sx * right + sy * up;
     return glm::normalize(target - m_Position);
 }
