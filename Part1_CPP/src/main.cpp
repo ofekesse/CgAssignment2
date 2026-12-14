@@ -96,17 +96,21 @@ int main(int argc, char* argv[])
     std::vector<std::string> scenes;
     bool showWindow = true;
     int width = 1000;  // same size as the reference images
+    int samples = 1;               // k x k rays per pixel (1 = a single ray through the pixel center)
+    float checkerScale = -1.0f;    // checkerboard square size, < 0 keeps the default (0.5)
 
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
         if (a == "--no-window") showWindow = false;
         else if (a == "--width" && i + 1 < argc) width = std::stoi(argv[++i]);
+        else if (a == "--samples" && i + 1 < argc) samples = std::stoi(argv[++i]);
+        else if (a == "--checker-scale" && i + 1 < argc) checkerScale = std::stof(argv[++i]);
         else scenes.push_back(a);
     }
     if (scenes.empty())
     {
-        std::cout << "Usage: " << argv[0] << " [--no-window] [--width N] scene1.txt [scene2.txt ...]\n"
+        std::cout << "Usage: " << argv[0] << " [--no-window] [--width N] [--samples K] [--checker-scale S] scene1.txt [scene2.txt ...]\n"
                   << "Each scene is rendered to <scene name>.png in the current directory." << std::endl;
         return 1;
     }
@@ -117,12 +121,13 @@ int main(int argc, char* argv[])
     {
         Scene scene;
         if (!scene.Load(path)) { status = 1; continue; }
+        if (checkerScale > 0.0f) scene.SetCheckerScale(checkerScale);
 
         // Image keeps the aspect ratio of the screen defined in the scene file
         int height = int(width * scene.camera.GetScreenHeight() / scene.camera.GetScreenWidth() + 0.5f);
         std::vector<uint8_t> rgb;
         std::cout << "Rendering " << path << " (" << width << "x" << height << ")..." << std::flush;
-        RayTracer(scene).Render(width, height, rgb);
+        RayTracer(scene).Render(width, height, rgb, samples);
 
         std::string out = BaseName(path) + ".png";
         if (!stbi_write_png(out.c_str(), width, height, 3, rgb.data(), width * 3))

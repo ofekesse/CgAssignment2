@@ -4,10 +4,10 @@
 #include <cmath>
 #include <limits>
 
-Ray RayTracer::PrimaryRay(int px, int py, int width, int height) const
+Ray RayTracer::PrimaryRay(float x, float y, int width, int height) const
 {
     const Camera& c = m_Scene.camera;
-    return Ray(c.GetPosition(), c.GetPixelRayDirection(px, py, width, height));
+    return Ray(c.GetPosition(), c.GetRayDirection(x, y, width, height));
 }
 
 HitInfo RayTracer::Intersect(const Ray& ray) const
@@ -163,15 +163,20 @@ glm::vec3 RayTracer::TraceRefraction(const Ray& ray, const HitInfo& hit, int dep
     return glm::vec3(0.0f);
 }
 
-void RayTracer::Render(int width, int height, std::vector<uint8_t>& rgb) const
+void RayTracer::Render(int width, int height, std::vector<uint8_t>& rgb, int samples) const
 {
+    if (samples < 1) samples = 1;
     rgb.assign(size_t(width) * height * 3, 0);
     for (int y = 0; y < height; ++y)
     {
         for (int x = 0; x < width; ++x)
         {
-            glm::vec3 col = Trace(PrimaryRay(x, y, width, height), 0);
-            col = glm::clamp(col, 0.0f, 1.0f);
+            // samples x samples rays on a uniform grid inside the pixel; their colors are averaged
+            glm::vec3 sum(0.0f);
+            for (int sy = 0; sy < samples; ++sy)
+                for (int sx = 0; sx < samples; ++sx)
+                    sum += Trace(PrimaryRay(x + (sx + 0.5f) / samples, y + (sy + 0.5f) / samples, width, height), 0);
+            glm::vec3 col = glm::clamp(sum / float(samples * samples), 0.0f, 1.0f);
             size_t idx = (size_t(y) * width + x) * 3;
             for (int k = 0; k < 3; ++k) rgb[idx + k] = uint8_t(col[k] * 255.0f + 0.5f);
         }

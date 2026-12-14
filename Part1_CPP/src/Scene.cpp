@@ -61,7 +61,7 @@ float Plane::Intersect(const Ray& ray) const
 /* Checkerboard pattern from the assignment (scale 0.5, over the x and y coordinates) */
 glm::vec3 Plane::ColorAt(const glm::vec3& p) const
 {
-    const float scale = 0.5f;
+    const float scale = checkerScale;
     float checker = 0.0f;
     if (p.x < 0.0f) checker += std::floor((0.5f - p.x) / scale);
     else            checker += std::floor(p.x / scale);
@@ -78,6 +78,12 @@ glm::vec3 Plane::ColorAt(const glm::vec3& p) const
 Scene::~Scene()
 {
     for (Object* o : objects) delete o;
+}
+
+void Scene::SetCheckerScale(float scale)
+{
+    for (Object* o : objects)
+        if (!o->IsSphere()) static_cast<Plane*>(o)->checkerScale = scale;
 }
 
 bool Scene::Load(const std::string& path)

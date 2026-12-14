@@ -64,6 +64,10 @@ class Camera
         // of an image that is imageWidth x imageHeight pixels (py = 0 is the top row)
         glm::vec3 GetPixelRayDirection(int px, int py, int imageWidth, int imageHeight) const;
 
+        // Same as GetPixelRayDirection but for any (fractional) position inside the image, in pixel units:
+        // x = px + 0.5, y = py + 0.5 is the center of pixel (px, py). Used for several rays per pixel
+        glm::vec3 GetRayDirection(float x, float y, int imageWidth, int imageHeight) const;
+
         // Handle camera inputs
         void EnableInputs(GLFWwindow* window);
 
